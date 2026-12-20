@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cahier Épargne</title>
+<style>
+body{margin:0;font-family:sans-serif;background:#f1f5f9;color:#0f172a}
+header{background:#0f766e;color:#fff;padding:14px}
+h1{margin:0;font-size:1.15rem}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+button,input,select,textarea{font:inherit;padding:8px;border-radius:6px;border:1px solid #cbd5e1}
+button{cursor:pointer;border:none;font-weight:600}
+.b-main{background:#0f766e;color:#fff}.b-ok{background:#15803d;color:#fff}.b-warn{background:#d97706;color:#fff}.b-del{background:#dc2626;color:#fff}.b-light{background:#fff;color:#0f172a}.b-wa{background:#16a34a;color:#fff}
+main{max-width:980px;margin:12px auto;padding:0 10px 40px}
+.tabs{display:flex;gap:6px;overflow:auto;margin-bottom:10px}
+.tab{background:#fff;color:#0f172a;border:1px solid #cbd5e1}.tab.on{background:#0f766e;color:#fff}
+.card{background:#fff;border-radius:10px;padding:12px;margin-bottom:12px;box-shadow:0 2px 6px rgba(0,0,0,.06)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin-bottom:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+label{display:flex;flex-direction:column;gap:3px;font-size:.82rem;font-weight:600}
+.tw{overflow:auto}table{width:100%;border-collapse:collapse;font-size:.85rem}
+th,td{padding:7px;border-bottom:1px solid #e2e8f0;text-align:left;white-space:nowrap}
+.num{text-align:right}.hide{display:none}
+.preview{background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:10px;font-family:monospace;font-size:.8rem;white-space:pre-wrap;max-height:240px;overflow:auto}
+.status{margin-top:8px;font-size:.88rem;font-weight:600;color:#0f766e}
+@media print{header,.tabs,.no-p{display:none!important}section{display:block!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Cahier Électronique d'Épargne (FCFA)</h1>
+  <div class="row no-p">
+    <button class="b-light" onclick="expCSV()">Export CSV</button>
+    <button class="b-light" onclick="print()">Imprimer</button>
+    <button class="b-warn" onclick="demo()">Exemple</button>
+    <button class="b-del" onclick="resetDB()">Effacer</button>
+  </div>
+</header>
+<main>
+  <div class="tabs no-p">
+    <button class="tab on" data-t="dash" onclick="go('dash')">Tableau</button>
+    <button class="tab" data-t="mem" onclick="go('mem')">Membres & Cotisations</button>
+    <button class="tab" data-t="prets" onclick="go('prets')">Prêts</button>
+    <button class="tab" data-t="pen" onclick="go('pen')">Pénalités</button>
+    <button class="tab" data-t="wa" onclick="go('wa')">Partage WhatsApp</button>
+  </div>
+
+  <section id="t-dash">
+    <div class="kpis" id="kpis"></div>
+    <div class="card"><b>Récapitulatif par membre</b><div class="tw"><table><thead><tr><th>Membre</th><th class="num">Épargne</th><th class="num">Prêts actifs</th><th class="num">Intérêts+retards</th><th class="num">Pénalités</th></tr></thead><tbody id="recap"></tbody></table></div></div>
+  </section>
+
+  <section id="t-mem" class="hide">
+    <div class="card"><b>Ajouter un membre</b><form class="grid" onsubmit="addM(event)"><label>Nom<input id="mn" required></label><label>Tél<input id="mp"></label><button class="b-main">Ajouter</button></form></div>
+    <div class="card"><b>Entrée d'argent</b><form class="grid" onsubmit="addC(event)"><label>Membre<select id="cm" required></select></label><label>Montant<input id="ca" type="number" min="100" required></label><label>Date<input id="cd" type="date" required></label><label>Note<input id="cn"></label><button class="b-ok">Enregistrer</button></form></div>
+    <div class="card"><b>Historique entrées</b><div class="tw"><table><thead><tr><th>Date</th><th>Membre</th><th>Note</th><th class="num">Montant</th><th class="no-p">X</th></tr></thead><tbody id="cbody"></tbody></table></div></div>
+  </section>
+
+  <section id="t-prets" class="hide">
+    <div class="card"><b>Nouveau prêt (2 mois • 1%/j après)</b><form class="grid" onsubmit="addL(event)"><label>Type<select id="lt" onchange="togL()"><option value="in">Interne (5%)</option><option value="ex">Externe (7%)</option></select></label><label id="lmw">Membre<select id="lm"></select></label><label id="lew" class="hide">Nom externe<input id="le"></label><label>Capital<input id="la" type="number" min="500" required></label><label>Date<input id="ld" type="date" required></label><button class="b-main">Prêter</button></form></div>
+    <div class="card"><b>Suivi prêts</b><div class="tw"><table><thead><tr><th>Emprunteur</th><th>Type</th><th>Échéance</th><th class="num">Capital</th><th class="num">Intérêt</th><th class="num">Retard</th><th class="num">Total</th><th>État</th><th class="no-p">Actions</th></tr></thead><tbody id="lbody"></tbody></table></div></div>
+  </section>
+
+  <section id="t-pen" class="hide">
+    <div class="card"><b>Nouvelle pénalité</b><form class="grid" onsubmit="addP(event)"><label>Membre<select id="pm" required></select></label><label>Motif<input id="pr" required></label><label>Montant<input id="pa" type="number" min="100" required></label><label>Date<input id="pd" type="date" required></label><button class="b-warn">Ajouter</button></form></div>
+    <div class="card"><b>Liste pénalités</b><div class="tw"><table><thead><tr><th>Date</th><th>Membre</th><th>Motif</th><th class="num">Montant</th><th>État</th><th class="no-p">Actions</th></tr></thead><tbody id="pbody"></tbody></table></div></div>
+  </section>
+
+  <section id="t-wa" class="hide">
+    <div class="card">
+      <b>Partager toutes les informations sur WhatsApp (fichier numérique)</b>
+      <div class="grid" style="margin-top:8px">
+        <label>Format du fichier
+          <select id="waFmt" onchange="refreshWAPreview()">
+            <option value="txt">Rapport texte (.txt)</option>
+            <option value="csv">Tableau Excel (.csv)</option>
+            <option value="json">Sauvegarde complète (.json)</option>
+          </select>
+        </label>
+        <label>Message d'accompagnement (optionnel)
+          <input id="waNote" placeholder="Ex. Point de caisse du jour" oninput="refreshWAPreview()">
+        </label>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <button type="button" class="b-wa" onclick="shareWAFile()">Partager le fichier sur WhatsApp</button>
+        <button type="button" class="b-light" onclick="downloadWAFile()">Télécharger le fichier</button>
+        <button type="button" class="b-main" onclick="copyWAText()">Copier le résumé</button>
+      </div>
+      <div class="status" id="waStatus"></div>
+    </div>
+    <div class="card">
+      <b>Aperçu du fichier qui sera envoyé</b>
+      <div class="preview" id="waPreview"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+const K='cahier_v2', today=()=>new Date().toISOString().slice(0,10);
+let db=JSON.parse(localStorage.getItem(K)||'null')||{m:[],c:[],l:[],p:[]};
+const save=()=>{localStorage.setItem(K,JSON.stringify(db));draw();};
+const fmt=n=>Math.round(n||0).toLocaleString('fr-FR')+' FCFA';
+const mName=id=>(db.m.find(x=>x.id===id)||{}).n||'Externe';
+const addM2=d=>{const[y,m,j]=d.split('-').map(Number);return new Date(Date.UTC(y,m+1,j)).toISOString().slice(0,10);};
+const days=(a,b)=>Math.max(0,Math.floor((new Date(b+'T00:00:00Z')-new Date(a+'T00:00:00Z'))/864e5));
+const calcL=l=>{const due=addM2(l.d),ref=l.paid||today(),j=ref>due?days(due,ref):0,inter=l.a*(l.t==='in'?.05:.07),pen=l.a*.01*j;return{due,j,inter,pen,tot:l.a+inter+pen};};
+
+function go(t){
+  document.querySelectorAll('main>section').forEach(s=>s.classList.add('hide'));
+  document.getElementById('t-'+t).classList.remove('hide');
+  document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
+  if(t==='wa')refreshWAPreview();
+}
+function togL(){const ex=lt.value==='ex';lmw.classList.toggle('hide',ex);lew.classList.toggle('hide',!ex);}
+function addM(e){e.preventDefault();db.m.push({id:'m'+Date.now(),n:mn.value.trim(),p:mp.value.trim()});e.target.reset();save();}
+function addC(e){e.preventDefault();db.c.push({id:'c'+Date.now(),mid:cm.value,a:+ca.value,d:cd.value,n:cn.value.trim()});cn.value='';ca.value='';save();}
+function addL(e){e.preventDefault();const t=lt.value,b=t==='in'?mName(lm.value):le.value.trim();if(!b)return;db.l.push({id:'l'+Date.now(),t,mid:t==='in'?lm.value:null,b,a:+la.value,d:ld.value,paid:null});la.value='';le.value='';save();}
+function repay(id){const l=db.l.find(x=>x.id===id);if(l){l.paid=today();save();}}
+function addP(e){e.preventDefault();db.p.push({id:'p'+Date.now(),mid:pm.value,r:pr.value.trim(),a:+pa.value,d:pd.value,ok:false});pr.value='';pa.value='';save();}
+function togP(id){const p=db.p.find(x=>x.id===id);if(p){p.ok=!p.ok;save();}}
+function del(k,id){db[k]=db[k].filter(x=>x.id!==id);save();}
+
+function getStats(){
+  const ep=db.c.reduce((s,x)=>s+x.a,0);
+  let prTot=0,prAct=0,prPaid=0,intTot=0;
+  db.l.forEach(l=>{const c=calcL(l);prTot+=l.a;intTot+=c.inter+c.pen;if(l.paid)prPaid+=l.a;else prAct+=l.a;});
+  const penPaid=db.p.filter(x=>x.ok).reduce((s,x)=>s+x.a,0);
+  const caisse=ep-prAct+prPaid+penPaid;
+  return{ep,prTot,prAct,prPaid,intTot,penPaid,caisse};
+}
+
+function buildCSVContent(){
+  const rows=['Type;Date;Nom;Telephone;Detail;Montant;Etat'];
+  db.c.forEach(x=>{
+    const mem=db.m.find(m=>m.id===x.mid)||{};
+    rows.push(`Epargne;${x.d};${mem.n||'Externe'};${mem.p||''};${x.n||''};${x.a};OK`);
+  });
+  db.l.forEach(l=>{
+    const c=calcL(l);
+    const mem=db.m.find(m=>m.id===l.mid)||{};
+    rows.push(`Pret;${l.d};${l.b};${mem.p||''};${l.t==='in'?'Interne 5%':'Externe 7%'} (echeance ${c.due}, retard ${c.j}j);${Math.round(c.tot)};${l.paid?'Paye':'Actif'}`);
+  });
+  db.p.forEach(x=>{
+    const mem=db.m.find(m=>m.id===x.mid)||{};
+    rows.push(`Penalite;${x.d};${mem.n||'Externe'};${mem.p||''};${x.r};${x.a};${x.ok?'Payee':'Impayee'}`);
+  });
+  return '\ufeff'+rows.join('\n');
+}
+
+function buildTXTContent(){
+  const s=getStats();
+  const note=(waNote&&waNote.value.trim())?`Note : ${waNote.value.trim()}\n`:'';
+  const lines=[
+    'CAHIER ÉLECTRONIQUE D\'ÉPARGNE (FCFA)',
+    `Date d'export : ${today()}`,
+    note.trim(),
+    '--- RÉSUMÉ GÉNÉRAL ---',
+    `Épargnes : ${fmt(s.ep)}`,
+    `Prêts actifs : ${fmt(s.prAct)}`,
+    `Intérêts + retards : ${fmt(s.intTot)}`,
+    `Caisse estimée : ${fmt(s.caisse)}`,
+    '',
+    '--- MEMBRES ---',
+    ...(db.m.length?db.m.map(m=>`- ${m.n} (${m.p||'sans tél'})`):['Aucun membre']),
+    '',
+    '--- COTISATIONS / ENTRÉES ---',
+    ...(db.c.length?db.c.map(x=>`- ${x.d} | ${mName(x.mid)} | ${fmt(x.a)} | ${x.n||'-'}`):['Aucune entrée']),
+    '',
+    '--- PRÊTS ---',
+    ...(db.l.length?db.l.map(l=>{const c=calcL(l);return`- ${l.b} (${l.t==='in'?'Interne':'Externe'}) | Capital ${fmt(l.a)} | Total ${fmt(c.tot)} | Échéance ${c.due} | ${l.paid?'Payé':'En cours'}`;}):['Aucun prêt']),
+    '',
+    '--- PÉNALITÉS ---',
+    ...(db.p.length?db.p.map(x=>`- ${x.d} | ${mName(x.mid)} | ${x.r} | ${fmt(x.a)} | ${x.ok?'Payée':'Impayée'}`):['Aucune pénalité'])
+  ].filter(Boolean);
+  return lines.join('\n');
+}
+
+function buildExportFile(){
+  const fmtType=waFmt?waFmt.value:'txt';
+  const d=today();
+  if(fmtType==='csv'){
+    return new File([buildCSVContent()],`cahier-epargne-${d}.csv`,{type:'text/csv;charset=utf-8'});
+  }
+  if(fmtType==='json'){
+    const payload={exportedAt:new Date().toISOString(),note:waNote.value.trim(),stats:getStats(),data:db};
+    return new File([JSON.stringify(payload,null,2)],`cahier-epargne-${d}.json`,{type:'application/json;charset=utf-8'});
+  }
+  return new File([buildTXTContent()],`cahier-epargne-${d}.txt`,{type:'text/plain;charset=utf-8'});
+}
+
+function refreshWAPreview(){
+  if(!waPreview)return;
+  const fmtType=waFmt?waFmt.value:'txt';
+  if(fmtType==='csv')waPreview.textContent=buildCSVContent();
+  else if(fmtType==='json')waPreview.textContent=JSON.stringify({exportedAt:today(),stats:getStats(),data:db},null,2);
+  else waPreview.textContent=buildTXTContent();
+}
+
+function downloadFileObj(file){
+  const url=URL.createObjectURL(file);
+  const a=document.createElement('a');
+  a.href=url;
+  a.download=file.name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1500);
+}
+
+function downloadWAFile(){
+  const file=buildExportFile();
+  downloadFileObj(file);
+  waStatus.textContent=`Fichier ${file.name} téléchargé dans Téléchargements.`;
+}
+
+async function shareWAFile(){
+  const file=buildExportFile();
+  const msg=waNote.value.trim()||`Cahier Épargne (${today()}) - ${file.name}`;
+  if(navigator.canShare && navigator.canShare({files:[file]})){
+    try{
+      await navigator.share({title:'Cahier Épargne',text:msg,files:[file]});
+      waStatus.textContent=`Menu de partage ouvert pour ${file.name}. Choisissez WhatsApp.`;
+      return;
+    }catch(err){
+      if(err && err.name==='AbortError'){
+        waStatus.textContent='Partage annulé.';
+        return;
+      }
+    }
+  }
+  downloadFileObj(file);
+  waStatus.textContent=`Partage direct non supporté ici : ${file.name} a été téléchargé. Ouvrez WhatsApp et joignez-le depuis Téléchargements.`;
+}
+
+async function copyWAText(){
+  const txt=buildTXTContent();
+  try{
+    await navigator.clipboard.writeText(txt);
+    waStatus.textContent='Résumé copié. Vous pouvez le coller directement dans WhatsApp.';
+  }catch{
+    waStatus.textContent='Copie impossible automatiquement sur ce navigateur.';
+  }
+}
+
+function draw(){
+  const opts=db.m.map(x=>`<option value="${x.id}">${x.n}</option>`).join('');
+  cm.innerHTML=lm.innerHTML=pm.innerHTML=opts||'<option value="">Aucun membre</option>';
+  const s=getStats();
+  kpis.innerHTML=`<div class="card"><small>Épargnes</small><div><b>${fmt(s.ep)}</b></div></div><div class="card"><small>Prêts actifs</small><div><b>${fmt(s.prAct)}</b></div></div><div class="card"><small>Intérêts+retards</small><div><b>${fmt(s.intTot)}</b></div></div><div class="card"><small>Caisse estimée</small><div><b>${fmt(s.caisse)}</b></div></div>`;
+  recap.innerHTML=db.m.map(m=>{
+    const e=db.c.filter(x=>x.mid===m.id).reduce((sum,x)=>sum+x.a,0);
+    const ls=db.l.filter(x=>x.mid===m.id);
+    const a=ls.filter(x=>!x.paid).reduce((sum,x)=>sum+x.a,0);
+    const i=ls.reduce((sum,x)=>{const c=calcL(x);return sum+c.inter+c.pen;},0);
+    const p=db.p.filter(x=>x.mid===m.id).reduce((sum,x)=>sum+x.a,0);
+    return`<tr><td>${m.n}</td><td class="num">${fmt(e)}</td><td class="num">${fmt(a)}</td><td class="num">${fmt(i)}</td><td class="num">${fmt(p)}</td></tr>`;
+  }).join('')||'<tr><td colspan="5">Aucun membre</td></tr>';
+  cbody.innerHTML=db.c.map(x=>`<tr><td>${x.d}</td><td>${mName(x.mid)}</td><td>${x.n||'-'}</td><td class="num">${fmt(x.a)}</td><td class="no-p"><button class="b-del" onclick="del('c','${x.id}')">X</button></td></tr>`).join('');
+  lbody.innerHTML=db.l.map(l=>{const c=calcL(l);return`<tr><td>${l.b}</td><td>${l.t==='in'?'Interne 5%':'Externe 7%'}</td><td>${c.due}</td><td class="num">${fmt(l.a)}</td><td class="num">${fmt(c.inter)}</td><td class="num">${c.j}j / ${fmt(c.pen)}</td><td class="num"><b>${fmt(c.tot)}</b></td><td>${l.paid?'Payé':c.j?'Retard':'En cours'}</td><td class="no-p">${l.paid?'':`<button class="b-ok" onclick="repay('${l.id}')">Solder</button>`} <button class="b-del" onclick="del('l','${l.id}')">X</button></td></tr>`;}).join('');
+  pbody.innerHTML=db.p.map(x=>`<tr><td>${x.d}</td><td>${mName(x.mid)}</td><td>${x.r}</td><td class="num">${fmt(x.a)}</td><td>${x.ok?'Payée':'Impayée'}</td><td class="no-p"><button class="b-main" onclick="togP('${x.id}')">OK</button> <button class="b-del" onclick="del('p','${x.id}')">X</button></td></tr>`).join('');
+  refreshWAPreview();
+}
+function expCSV(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([buildCSVContent()],{type:'text/csv;charset=utf-8'}));a.download='cahier-'+today()+'.csv';a.click();}
+function demo(){db={m:[{id:'m1',n:'Amina',p:'690000000'},{id:'m2',n:'Samuel',p:'677000000'}],c:[{id:'c1',mid:'m1',a:50000,d:'2026-10-01',n:'Oct'},{id:'c2',mid:'m2',a:60000,d:'2026-11-01',n:'Nov'}],l:[{id:'l1',t:'in',mid:'m1',b:'Amina',a:100000,d:'2026-11-10',paid:null},{id:'l2',t:'ex',mid:null,b:'Paul',a:50000,d:'2026-07-01',paid:null}],p:[{id:'p1',mid:'m2',r:'Retard',a:2000,d:'2026-12-01',ok:false}]};save();}
+function resetDB(){if(confirm('Tout effacer ?')){db={m:[],c:[],l:[],p:[]};save();}}
+cd.value=ld.value=pd.value=today();draw();
+</script>
+</body>
+</html>
+
